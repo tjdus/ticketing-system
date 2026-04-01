@@ -1,0 +1,53 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: ticket-service
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/ticket_db?useSSL=false&serverTimezone=Asia/Seoul&allowPublicKeyRetrieval=true
+    username: ticket_user
+    password: ticket_pass
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 10
+      connection-timeout: 3000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 50
+          max-idle: 20
+          min-idle: 5
+
+redisson:
+  single-server-config:
+    address: "redis://localhost:6379"
+    connection-pool-size: 50
+    connection-minimum-idle-size: 10
+    timeout: 3000
+
+jwt:
+  secret: ${JWT_SECRET:ticket-service-secret-key-must-be-at-least-256-bits-long}
+
+queue:
+  batch-size: 100
+  scheduler-interval-ms: 1000
+  admission-token-ttl: 300
+
+reservation:
+  temp-ttl-minutes: 10

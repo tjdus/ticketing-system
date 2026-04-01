@@ -1,0 +1,5 @@
+rootProject.name = 'ticket'
+include 'common'
+include 'user-service'
+include 'event-service'
+include 'ticket-service'

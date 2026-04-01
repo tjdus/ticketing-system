@@ -1,0 +1,64 @@
+# ===== Gradle =====
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# ===== IDE - IntelliJ =====
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# ===== IDE - VS Code =====
+.vscode/
+!.vscode/extensions.json   # 팀 공유 권장 확장만 예외 허용
+
+# ===== Java / Spring Boot =====
+*.class
+*.jar
+*.war
+*.ear
+target/
+hs_err_pid*
+replay_pid*
+
+# ===== Logs =====
+*.log
+*.log.*
+logs/
+
+# ===== Docker volumes =====
+mysql-data/
+redis-data/
+
+# ===== Environment / Secrets =====
+.env
+.env.*
+!.env.example
+*.env
+application-secret.yml
+application-local.yml
+
+# ===== Claude Code =====
+.claude/settings.local.json
+
+# ===== macOS =====
+.DS_Store
+.DS_Store?
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# ===== Vim / Emacs =====
+*.swp
+*.swo
+*~
+\#*\#
+.#*
+
