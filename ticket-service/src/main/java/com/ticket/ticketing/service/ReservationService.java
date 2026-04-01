@@ -1,13 +1,17 @@
 package com.ticket.ticketing.service;
 
+import com.ticket.common.event.PaymentResultEvent;
+import com.ticket.common.event.ReservationEvent;
 import com.ticket.common.exception.BusinessException;
 import com.ticket.common.exception.ErrorCode;
 import com.ticket.ticketing.domain.Reservation;
 import com.ticket.ticketing.domain.ReservationStatus;
 import com.ticket.ticketing.dto.request.ReservationRequest;
 import com.ticket.ticketing.dto.response.ReservationResponse;
+import com.ticket.ticketing.kafka.ReservationEventProducer;
 import com.ticket.ticketing.lock.DistributedLockService;
 import com.ticket.ticketing.repository.ReservationRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -17,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class ReservationService {
@@ -28,6 +33,7 @@ public class ReservationService {
     private final StockService stockService;
     private final DistributedLockService lockService;
     private final StringRedisTemplate redisTemplate;
+    private final ReservationEventProducer eventProducer;
 
     @Value("${reservation.temp-ttl-minutes:10}")
     private int tempTtlMinutes;
@@ -35,27 +41,30 @@ public class ReservationService {
     public ReservationService(ReservationRepository reservationRepository,
                                StockService stockService,
                                DistributedLockService lockService,
-                               StringRedisTemplate redisTemplate) {
+                               StringRedisTemplate redisTemplate,
+                               ReservationEventProducer eventProducer) {
         this.reservationRepository = reservationRepository;
         this.stockService = stockService;
         this.lockService = lockService;
         this.redisTemplate = redisTemplate;
+        this.eventProducer = eventProducer;
     }
 
     @Transactional
     public ReservationResponse reserve(Long userId, ReservationRequest request) {
         Long eventId = request.eventId();
         Long seatId = request.seatId();
+        int amount = request.amount();
 
         // 1. 입장 토큰 검증
         validateAdmissionToken(userId, eventId);
 
         // 2. 분산 락 획득 후 예약 처리
         return lockService.executeWithLock(eventId, seatId, () ->
-                processReservation(userId, eventId, seatId));
+                processReservation(userId, eventId, seatId, amount));
     }
 
-    private ReservationResponse processReservation(Long userId, Long eventId, Long seatId) {
+    private ReservationResponse processReservation(Long userId, Long eventId, Long seatId, int amount) {
         // 3. Redis DECR 재고 감소 (원자적, 0 미만 시 예외 발생)
         stockService.decreaseStock(eventId, seatId);
 
@@ -66,6 +75,7 @@ public class ReservationService {
                     .userId(userId)
                     .eventId(eventId)
                     .seatId(seatId)
+                    .amount(amount)
                     .expiresAt(expiresAt)
                     .build();
             Reservation saved = reservationRepository.save(reservation);
@@ -75,6 +85,11 @@ public class ReservationService {
             redisTemplate.opsForHash().put(redisKey, "reservationId", String.valueOf(saved.getId()));
             redisTemplate.opsForHash().put(redisKey, "expiresAt", expiresAt.toString());
             redisTemplate.expire(redisKey, tempTtlMinutes, TimeUnit.MINUTES);
+
+            // 6. Kafka로 ticket.reserved 이벤트 발행 → payment-service가 결제 처리
+            eventProducer.publish(new ReservationEvent(
+                    saved.getId(), userId, eventId, seatId, saved.getAmount()
+            ));
 
             return ReservationResponse.from(saved);
 
@@ -122,6 +137,39 @@ public class ReservationService {
         return reservationRepository.findByUserId(userId).stream()
                 .map(ReservationResponse::from)
                 .toList();
+    }
+
+    // ── 결제 완료 → CONFIRMED ────────────────────────────────
+    @Transactional
+    public void confirmByPayment(PaymentResultEvent event) {
+        reservationRepository.findById(event.reservationId()).ifPresentOrElse(
+                reservation -> {
+                    if (reservation.getStatus() == ReservationStatus.PENDING) {
+                        reservation.confirm();
+                        log.info("[결제완료] reservationId={} CONFIRMED", event.reservationId());
+                    }
+                },
+                () -> log.warn("[결제완료] 예약 없음 reservationId={}", event.reservationId())
+        );
+    }
+
+    // ── 결제 실패 → CANCELED + 재고 복구 ────────────────────
+    @Transactional
+    public void cancelByPaymentFailure(PaymentResultEvent event) {
+        reservationRepository.findById(event.reservationId()).ifPresentOrElse(
+                reservation -> {
+                    if (reservation.getStatus() == ReservationStatus.PENDING) {
+                        reservation.cancel();
+                        stockService.increaseStock(reservation.getEventId(), reservation.getSeatId());
+                        String redisKey = buildReservationKey(
+                                reservation.getUserId(), reservation.getEventId(), reservation.getSeatId());
+                        redisTemplate.delete(redisKey);
+                        log.info("[결제실패] reservationId={} CANCELED, 재고 복구 완료. reason={}",
+                                event.reservationId(), event.failureReason());
+                    }
+                },
+                () -> log.warn("[결제실패] 예약 없음 reservationId={}", event.reservationId())
+        );
     }
 
     private void validateAdmissionToken(Long userId, Long eventId) {

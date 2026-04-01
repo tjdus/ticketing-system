@@ -3,6 +3,7 @@ package com.ticket.ticketing.service;
 import com.ticket.common.exception.BusinessException;
 import com.ticket.common.exception.ErrorCode;
 import com.ticket.ticketing.dto.request.ReservationRequest;
+import com.ticket.ticketing.kafka.ReservationEventProducer;
 import com.ticket.ticketing.lock.DistributedLockService;
 import com.ticket.ticketing.repository.ReservationRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ class ReservationServiceTest {
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
     @Mock private HashOperations<String, Object, Object> hashOperations;
+    @Mock private ReservationEventProducer eventProducer;
 
     private ReservationService reservationService;
 
@@ -45,7 +47,7 @@ class ReservationServiceTest {
         given(redisTemplate.opsForHash()).willReturn(hashOperations);
 
         reservationService = new ReservationService(
-                reservationRepository, stockService, lockService, redisTemplate);
+                reservationRepository, stockService, lockService, redisTemplate, eventProducer);
         ReflectionTestUtils.setField(reservationService, "tempTtlMinutes", 10);
     }
 
@@ -55,7 +57,7 @@ class ReservationServiceTest {
         given(redisTemplate.hasKey(anyString())).willReturn(false);
 
         assertThatThrownBy(() ->
-                reservationService.reserve(1L, new ReservationRequest(1L, 1L)))
+                reservationService.reserve(1L, new ReservationRequest(1L, 1L, 0)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                         .isEqualTo(ErrorCode.NOT_ADMITTED));
@@ -74,7 +76,7 @@ class ReservationServiceTest {
                 .when(stockService).decreaseStock(anyLong(), anyLong());
 
         assertThatThrownBy(() ->
-                reservationService.reserve(1L, new ReservationRequest(1L, 1L)))
+                reservationService.reserve(1L, new ReservationRequest(1L, 1L, 0)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
                         .isEqualTo(ErrorCode.SEAT_ALREADY_RESERVED));

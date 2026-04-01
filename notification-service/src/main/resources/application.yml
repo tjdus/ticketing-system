@@ -1,0 +1,22 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: notification-service
+
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: ticket
+    password: ticket123
+    listener:
+      simple:
+        acknowledge-mode: auto
+        concurrency: 5       # 동시 처리 스레드 (알림은 I/O 대기가 많아 넉넉하게)
+        max-concurrency: 10
+        retry:
+          enabled: true
+          initial-interval: 2000
+          max-attempts: 3
+          multiplier: 2.0

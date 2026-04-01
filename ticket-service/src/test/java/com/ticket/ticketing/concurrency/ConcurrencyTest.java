@@ -91,7 +91,7 @@ class ConcurrencyTest {
             executor.submit(() -> {
                 try {
                     startLatch.await();
-                    reservationService.reserve(userId, new ReservationRequest(EVENT_ID, SEAT_ID));
+                    reservationService.reserve(userId, new ReservationRequest(EVENT_ID, SEAT_ID, 0));
                     successCount.incrementAndGet();
                 } catch (Exception e) {
                     failCount.incrementAndGet();

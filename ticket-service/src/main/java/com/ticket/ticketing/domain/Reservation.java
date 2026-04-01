@@ -28,6 +28,9 @@ public class Reservation extends BaseTimeEntity {
     @Column(nullable = false)
     private Long seatId;
 
+    @Column(nullable = false)
+    private int amount;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ReservationStatus status;
@@ -42,10 +45,11 @@ public class Reservation extends BaseTimeEntity {
     private LocalDateTime canceledAt;
 
     @Builder
-    public Reservation(Long userId, Long eventId, Long seatId, LocalDateTime expiresAt) {
+    public Reservation(Long userId, Long eventId, Long seatId, int amount, LocalDateTime expiresAt) {
         this.userId = userId;
         this.eventId = eventId;
         this.seatId = seatId;
+        this.amount = amount;
         this.status = ReservationStatus.PENDING;
         this.expiresAt = expiresAt;
         this.reservedAt = LocalDateTime.now();

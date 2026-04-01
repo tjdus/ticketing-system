@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS reservations (
     user_id        BIGINT      NOT NULL,
     event_id       BIGINT      NOT NULL,
     seat_id        BIGINT      NOT NULL,
+    amount         INT         NOT NULL DEFAULT 0,
     status         VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     expires_at     DATETIME    NOT NULL,
     reserved_at    DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -72,6 +73,26 @@ CREATE TABLE IF NOT EXISTS reservations (
     CONSTRAINT fk_reservations_user  FOREIGN KEY (user_id)  REFERENCES users(id),
     CONSTRAINT fk_reservations_event FOREIGN KEY (event_id) REFERENCES events(id),
     CONSTRAINT fk_reservations_seat  FOREIGN KEY (seat_id)  REFERENCES seats(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ──────────── 결제 ────────────
+CREATE TABLE IF NOT EXISTS payments (
+    id                 BIGINT       NOT NULL AUTO_INCREMENT,
+    reservation_id     BIGINT       NOT NULL,
+    user_id            BIGINT       NOT NULL,
+    amount             INT          NOT NULL,
+    status             VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
+    pg_transaction_id  VARCHAR(100),
+    failure_reason     VARCHAR(255),
+    paid_at            DATETIME,
+    failed_at          DATETIME,
+    created_at         DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at         DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_payments_reservation (reservation_id),
+    INDEX idx_payments_user (user_id),
+    INDEX idx_payments_status (status),
+    CONSTRAINT fk_payments_reservation FOREIGN KEY (reservation_id) REFERENCES reservations(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ──────────── 대기열 진입 로그 ────────────
